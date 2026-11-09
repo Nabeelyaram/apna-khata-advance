@@ -194,8 +194,18 @@
       });
   }
 
+  let failedLoginAttempts = 0;
+  let lockoutUntilTimestamp = 0;
+
   async function handleLogin(e) {
     e.preventDefault();
+
+    if (Date.now() < lockoutUntilTimestamp) {
+      const waitSec = Math.ceil((lockoutUntilTimestamp - Date.now()) / 1000);
+      alert(`Security Notice: 5 ghalat attempts ki wajah se login temporary lock hai. Meherbani farma kar ${waitSec} seconds intezar karein.`);
+      return;
+    }
+
     const phone = $("loginPhone").value.trim();
     const password = $("loginPassword").value;
     const btn = $("loginSubmitBtn");
@@ -209,9 +219,17 @@
       });
 
       if (!res || !res.success) {
+        failedLoginAttempts++;
+        if (failedLoginAttempts >= 5) {
+          lockoutUntilTimestamp = Date.now() + 60000;
+          failedLoginAttempts = 0;
+          throw new Error("Security Alert: 5 bar ghalat password darj kiya gaya. Account security ke liye 60 seconds ka cooldown laga diya gaya hai.");
+        }
         throw new Error(res?.error || "Login fail ho gaya");
       }
 
+      failedLoginAttempts = 0;
+      lockoutUntilTimestamp = 0;
       state.token = res.session_token;
       state.user = res.user;
       localStorage.setItem(SESSION_KEY, state.token);
@@ -314,6 +332,79 @@
       }
     } catch (err) {
       alert(err.message);
+    }
+  }
+
+  // ----------------------------------------------------------------------------
+  // SECURE FORGOT PASSWORD / RESET PIN
+  // ----------------------------------------------------------------------------
+  async function handleResetPassword(e) {
+    e.preventDefault();
+    const phone = $("resetPhone").value.trim();
+    const name = $("resetName").value.trim();
+    const code = $("resetJoinCode").value.trim();
+    const newPass = $("resetNewPassword").value;
+    const confirmPass = $("resetConfirmPassword").value;
+    const btn = $("btnSubmitResetPwd");
+
+    if (!phone) {
+      alert("Baraye meherbani apna registered Mobile Number likhein.");
+      return;
+    }
+
+    if (!name && !code) {
+      alert("Security tasdeeq ke liye apna Registered Naam ya Family Invite Code zaroor darj karein.");
+      return;
+    }
+
+    if (newPass !== confirmPass) {
+      alert("Naya password aur Confirm password aapas mein match nahi kar rahe!");
+      return;
+    }
+
+    if (newPass.length < 4) {
+      alert("Naya password kam az kam 4 characters ya digits ka hona chahiye.");
+      return;
+    }
+
+    try {
+      btn.disabled = true;
+      btn.textContent = "Verifying & Updating...";
+
+      const res = await api("rpc/app_reset_password", {
+        method: "POST",
+        body: JSON.stringify({
+          input_phone: phone,
+          input_name: name || null,
+          input_join_code: code || null,
+          input_new_password: newPass
+        })
+      });
+
+      if (!res || !res.success) {
+        throw new Error(res?.error || "Password reset fail ho gaya.");
+      }
+
+      alert("Mubarak ho! " + res.message);
+
+      // Clear reset inputs
+      $("resetNewPassword").value = "";
+      $("resetConfirmPassword").value = "";
+
+      // Switch back to login form & pre-fill phone and password
+      if ($("forgotPasswordForm")) $("forgotPasswordForm").style.display = "none";
+      $("loginForm").style.display = "block";
+      $("tabLoginBtn").classList.add("active");
+      $("loginPhone").value = phone;
+      $("loginPassword").value = newPass;
+      $("loginPassword").focus();
+
+      toast("Ab 'Khata Kholein' par click kar ke login karein!");
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Naya Password Set Karein";
     }
   }
 
@@ -485,6 +576,11 @@
   function showAuth() {
     $("authScreen").style.display = "flex";
     $("mainApp").style.display = "none";
+    $("loginForm").style.display = "block";
+    $("registerForm").style.display = "none";
+    if ($("forgotPasswordForm")) $("forgotPasswordForm").style.display = "none";
+    $("tabLoginBtn").classList.add("active");
+    $("tabRegisterBtn").classList.remove("active");
   }
 
   function updateUserAvatarUI() {
@@ -1424,12 +1520,31 @@
       $("tabRegisterBtn").classList.remove("active");
       $("loginForm").style.display = "block";
       $("registerForm").style.display = "none";
+      if ($("forgotPasswordForm")) $("forgotPasswordForm").style.display = "none";
     });
     $("tabRegisterBtn").addEventListener("click", () => {
       $("tabRegisterBtn").classList.add("active");
       $("tabLoginBtn").classList.remove("active");
       $("registerForm").style.display = "block";
       $("loginForm").style.display = "none";
+      if ($("forgotPasswordForm")) $("forgotPasswordForm").style.display = "none";
+    });
+
+    // Forgot Password Trigger & Cancel
+    $("btnForgotPwd")?.addEventListener("click", () => {
+      $("loginForm").style.display = "none";
+      $("registerForm").style.display = "none";
+      if ($("forgotPasswordForm")) $("forgotPasswordForm").style.display = "block";
+      $("tabLoginBtn").classList.remove("active");
+      $("tabRegisterBtn").classList.remove("active");
+      if ($("loginPhone") && $("loginPhone").value && $("resetPhone") && !$("resetPhone").value) {
+        $("resetPhone").value = $("loginPhone").value;
+      }
+    });
+    $("btnCancelResetPwd")?.addEventListener("click", () => {
+      if ($("forgotPasswordForm")) $("forgotPasswordForm").style.display = "none";
+      $("loginForm").style.display = "block";
+      $("tabLoginBtn").classList.add("active");
     });
 
     // Registration Family Setup Mode Tabs
@@ -1832,6 +1947,7 @@
     // Forms
     $("loginForm").addEventListener("submit", handleLogin);
     $("registerForm").addEventListener("submit", handleRegister);
+    $("forgotPasswordForm")?.addEventListener("submit", handleResetPassword);
     $("logoutBtn").addEventListener("click", logout);
     $("btnDeleteProfile")?.addEventListener("click", handleDeleteProfile);
     $("switchFamilyForm")?.addEventListener("submit", handleSwitchFamily);

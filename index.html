@@ -65,7 +65,52 @@
             <button type="button" style="position:absolute; right:12px; background:transparent; border:none; color:var(--text-muted); font-size:12px; cursor:pointer;" data-target="loginPassword" class="btn-toggle-pwd">Show</button>
           </div>
         </div>
+        <div style="display: flex; justify-content: flex-end; margin-top: -6px; margin-bottom: 14px;">
+          <button type="button" id="btnForgotPwd" style="background: transparent; border: none; color: var(--primary); font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: underline; padding: 4px 0;">🔑 Password bhool gaye? (Reset PIN / Password)</button>
+        </div>
         <button type="submit" class="btn-primary" id="loginSubmitBtn">Khata Kholein</button>
+      </form>
+
+      <!-- FORGOT / RESET PASSWORD FORM -->
+      <form id="forgotPasswordForm" style="display: none;">
+        <div style="background: rgba(16, 185, 129, 0.08); border-left: 3px solid var(--primary); padding: 10px 12px; border-radius: 8px; font-size: 12px; color: var(--text-main); margin-bottom: 14px; line-height: 1.5;">
+          🔒 <strong>Secure Password / PIN Reset:</strong><br>
+          Apna registered <strong>Mobile Number</strong> aur tasdeeq ke liye <strong>Registered Naam</strong> ya <strong>Family Invite Code</strong> darj karein.
+        </div>
+
+        <div class="form-group">
+          <label for="resetPhone">Registered Mobile Number</label>
+          <input type="tel" id="resetPhone" class="form-input" placeholder="03001234567" required autocomplete="tel">
+        </div>
+
+        <div class="form-group">
+          <label for="resetName">Registered Naam <small style="color:var(--text-muted);">(Tasdeeq ke liye)</small></label>
+          <input type="text" id="resetName" class="form-input" placeholder="Maslan: Muhammad Nabeel" autocomplete="name">
+        </div>
+
+        <div class="form-group">
+          <label for="resetJoinCode">Family Invite Code <small style="color:var(--text-muted);">(Optional / Agar maloom ho)</small></label>
+          <input type="text" id="resetJoinCode" class="form-input" placeholder="6-digit Code (e.g. MK789X)" style="text-transform: uppercase;">
+        </div>
+
+        <div class="form-group">
+          <label for="resetNewPassword">Naya Password</label>
+          <div style="position: relative; display: flex; align-items: center;">
+            <input type="password" id="resetNewPassword" class="form-input" placeholder="Kam az kam 4 characters ya digits" required autocomplete="new-password">
+            <button type="button" style="position:absolute; right:12px; background:transparent; border:none; color:var(--text-muted); font-size:12px; cursor:pointer;" data-target="resetNewPassword" class="btn-toggle-pwd">Show</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="resetConfirmPassword">Naya Password Dobara Likhein (Confirm)</label>
+          <div style="position: relative; display: flex; align-items: center;">
+            <input type="password" id="resetConfirmPassword" class="form-input" placeholder="Dobara wahi password likhein" required autocomplete="new-password">
+            <button type="button" style="position:absolute; right:12px; background:transparent; border:none; color:var(--text-muted); font-size:12px; cursor:pointer;" data-target="resetConfirmPassword" class="btn-toggle-pwd">Show</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary" id="btnSubmitResetPwd">Naya Password Set Karein</button>
+        <button type="button" class="btn-secondary" id="btnCancelResetPwd" style="margin-top: 10px; width: 100%;">← Wapas Login Par Jayein</button>
       </form>
 
       <!-- REGISTRATION FORM -->
