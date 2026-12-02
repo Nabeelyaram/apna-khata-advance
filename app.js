@@ -26,7 +26,9 @@
     khataEntries: [],
     committees: [],
     finances: [],
-    rollovers: []
+    rollovers: [],
+    privateKhataSelectedPerson: "",
+    sharedKhataSelectedPerson: ""
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1035,23 +1037,65 @@
     updateGrandTotalCards("priv", privEntries);
     updateGrandTotalCards("shared", sharedEntries);
 
-    // Render Person Summaries (Image 2 Style)
-    renderPersonSummary("privatePersonSummaryList", privEntries);
-    renderPersonSummary("sharedPersonSummaryList", sharedEntries);
+    const privSelected = (state.privateKhataSelectedPerson || "").trim();
+    const sharedSelected = (state.sharedKhataSelectedPerson || "").trim();
+
+    // Render Person Summaries (Image 2 Style) with Click-to-Filter
+    const privPersonMap = renderPersonSummary("privatePersonSummaryList", privEntries, privSelected, (pName) => {
+      if (state.privateKhataSelectedPerson && state.privateKhataSelectedPerson.toLowerCase() === pName.toLowerCase()) {
+        state.privateKhataSelectedPerson = "";
+        toast("Person filter khatam — tamam zaati records nazar aa rahe hain");
+      } else {
+        state.privateKhataSelectedPerson = pName;
+        toast(`Filtered by: ${pName}`);
+      }
+      renderKhata();
+    });
+
+    const sharedPersonMap = renderPersonSummary("sharedPersonSummaryList", sharedEntries, sharedSelected, (pName) => {
+      if (state.sharedKhataSelectedPerson && state.sharedKhataSelectedPerson.toLowerCase() === pName.toLowerCase()) {
+        state.sharedKhataSelectedPerson = "";
+        toast("Person filter khatam — tamam family records nazar aa rahe hain");
+      } else {
+        state.sharedKhataSelectedPerson = pName;
+        toast(`Filtered by: ${pName}`);
+      }
+      renderKhata();
+    });
+
+    const privVisibleEntries = privSelected
+      ? privEntries.filter((r) => (r.person_name || "").trim().toLowerCase() === privSelected.toLowerCase())
+      : privEntries;
+
+    const sharedVisibleEntries = sharedSelected
+      ? sharedEntries.filter((r) => (r.person_name || "").trim().toLowerCase() === sharedSelected.toLowerCase())
+      : sharedEntries;
+
+    renderKhataPersonBanner("privateKhataPersonBanner", privSelected, privPersonMap, privVisibleEntries.length, () => {
+      state.privateKhataSelectedPerson = "";
+      toast("Person filter khatam — tamam zaati records nazar aa rahe hain");
+      renderKhata();
+    });
+
+    renderKhataPersonBanner("sharedKhataPersonBanner", sharedSelected, sharedPersonMap, sharedVisibleEntries.length, () => {
+      state.sharedKhataSelectedPerson = "";
+      toast("Person filter khatam — tamam family records nazar aa rahe hain");
+      renderKhata();
+    });
 
     if (privList) {
-      if (!privEntries.length) {
-        privList.innerHTML = `<div class="empty-state"><p>Is period me koi Zaati Private entry nahi hai.</p></div>`;
+      if (!privVisibleEntries.length) {
+        privList.innerHTML = `<div class="empty-state"><p>${privSelected ? `${escapeHtml(privSelected)} ka is period me koi Zaati Private record nahi hai.` : "Is period me koi Zaati Private entry nahi hai."}</p></div>`;
       } else {
-        privList.innerHTML = privEntries.map((row) => renderKhataCard(row, true)).join("");
+        privList.innerHTML = privVisibleEntries.map((row) => renderKhataCard(row, true)).join("");
       }
     }
 
     if (sharedList) {
-      if (!sharedEntries.length) {
-        sharedList.innerHTML = `<div class="empty-state"><p>Is period me koi Family Shared entry nahi hai.</p></div>`;
+      if (!sharedVisibleEntries.length) {
+        sharedList.innerHTML = `<div class="empty-state"><p>${sharedSelected ? `${escapeHtml(sharedSelected)} ka is period me koi Family Shared record nahi hai.` : "Is period me koi Family Shared entry nahi hai."}</p></div>`;
       } else {
-        sharedList.innerHTML = sharedEntries.map((row) => renderKhataCard(row, false)).join("");
+        sharedList.innerHTML = sharedVisibleEntries.map((row) => renderKhataCard(row, false)).join("");
       }
     }
 
@@ -1063,29 +1107,69 @@
     });
   }
 
-  function renderPersonSummary(containerId, entries) {
-    const container = $(containerId);
-    if (!container) return;
+  function renderKhataPersonBanner(bannerId, selectedPerson, personMap, filteredCount, onClear) {
+    const banner = $(bannerId);
+    if (!banner) return;
 
-    if (!entries.length) {
-      container.innerHTML = `<div class="empty-state" style="grid-column:1/-1; padding:24px;"><p>Is period me koi record mojood nahi.</p></div>`;
+    if (!selectedPerson) {
+      banner.classList.add("hidden");
+      banner.innerHTML = "";
       return;
     }
 
-    // Group by person_name
-    const map = {};
+    const pData = personMap.get(selectedPerson.toLowerCase());
+    const net = pData ? pData.receivable - pData.payable : 0;
+    const isPayable = net < 0;
+    const statusHtml = net === 0
+      ? `Hisaab Barabar hai: <b>${money(0)}</b>`
+      : `${isPayable ? "Is ko dene hain: " : "Is se lene hain: "}<b>${money(Math.abs(net))}</b>`;
+
+    banner.innerHTML = `
+      <div class="person-banner-content">
+        <div class="banner-title">
+          <span class="banner-avatar">👤</span>
+          <div>
+            <strong>${escapeHtml(selectedPerson)} ka Khata</strong>
+            <span class="banner-status-tag ${isPayable ? "payable" : "receivable"}">${statusHtml}</span>
+          </div>
+        </div>
+        <div class="banner-meta">
+          <span>Kul ${filteredCount} entries filtered</span>
+          <button type="button" class="banner-clear-btn" data-clear-person-filter>✕ Clear Filter</button>
+        </div>
+      </div>
+    `;
+    banner.classList.remove("hidden");
+    banner.querySelector("[data-clear-person-filter]")?.addEventListener("click", onClear);
+  }
+
+  function renderPersonSummary(containerId, entries, selectedPerson = "", onSelectPerson = null) {
+    const container = $(containerId);
+    const map = new Map();
+    if (!container) return map;
+
+    if (!entries.length) {
+      container.innerHTML = `<div class="empty-state" style="grid-column:1/-1; padding:24px;"><p>Is period me koi record mojood nahi.</p></div>`;
+      return map;
+    }
+
+    // Group by person_name (case-insensitive)
     entries.forEach((r) => {
-      const name = r.person_name.trim();
-      if (!map[name]) map[name] = { name, receivable: 0, payable: 0, count: 0 };
+      const name = (r.person_name || "").trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!map.has(key)) map.set(key, { name, receivable: 0, payable: 0, count: 0 });
+      const person = map.get(key);
       const amt = Number(r.amount || 0);
-      map[name].count++;
-      if (r.entry_type === "receivable") map[name].receivable += amt;
-      else if (r.entry_type === "payable") map[name].payable += amt;
-      else if (r.entry_type === "settlement_received") map[name].receivable -= amt;
-      else if (r.entry_type === "settlement_paid") map[name].payable -= amt;
+      person.count++;
+      if (r.entry_type === "receivable") person.receivable += amt;
+      else if (r.entry_type === "payable") person.payable += amt;
+      else if (r.entry_type === "settlement_received") person.receivable -= amt;
+      else if (r.entry_type === "settlement_paid") person.payable -= amt;
     });
 
-    const persons = Object.values(map);
+    const selectedLower = (selectedPerson || "").trim().toLowerCase();
+    const persons = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
     container.innerHTML = persons.map((p) => {
       const net = p.receivable - p.payable;
       let statusText = "Hisaab Barabar hai";
@@ -1101,8 +1185,14 @@
         isPayable = true;
       }
 
+      const isSelected = Boolean(selectedLower) && p.name.toLowerCase() === selectedLower;
+
       return `
-        <div class="person-card">
+        <div class="person-card ${isSelected ? "selected" : ""}"
+             data-person-filter="${escapeHtml(p.name)}"
+             role="button"
+             tabindex="0"
+             title="Click karein ${escapeHtml(p.name)} ka sara hisaab filter karne ke liye">
           <div>
             <div class="person-card-name">${escapeHtml(p.name)}</div>
             <div class="person-card-status">${statusText}</div>
@@ -1113,9 +1203,27 @@
             <div class="person-card-amount ${isPayable ? "payable-amt" : ""}">
               ${money(displayAmt)}
             </div>
+            ${isSelected
+              ? '<span class="person-selected-pill">✓ Filter Active (Click to clear)</span>'
+              : '<span class="person-hint-pill">👉 Click karke history filter karein</span>'}
           </div>
         </div>`;
     }).join("");
+
+    if (typeof onSelectPerson === "function") {
+      container.querySelectorAll("[data-person-filter]").forEach((card) => {
+        const trigger = () => onSelectPerson(card.dataset.personFilter);
+        card.addEventListener("click", trigger);
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            trigger();
+          }
+        });
+      });
+    }
+
+    return map;
   }
 
   function renderKhataCard(row, isPrivate) {

@@ -754,10 +754,12 @@ body.light-theme .card-ledger-val.val-blue {
   border-radius: 14px;
   padding: 18px 20px;
   box-shadow: var(--shadow);
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
 }
 
 body.light-theme .person-card {
@@ -768,6 +770,131 @@ body.light-theme .person-card {
 .person-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.12);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.person-card.selected {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28), 0 12px 24px -6px rgba(16, 185, 129, 0.2);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+body.light-theme .person-card.selected {
+  border-color: #059669;
+  background: #ecfdf5;
+}
+
+.person-hint-pill,
+.person-selected-pill {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.person-hint-pill {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-muted);
+}
+
+.person-selected-pill {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+}
+
+body.light-theme .person-selected-pill {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.person-filter-banner {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.09);
+}
+
+body.light-theme .person-filter-banner {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.person-filter-banner.hidden {
+  display: none !important;
+}
+
+.person-banner-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.banner-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.banner-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 185, 129, 0.2);
+  font-size: 18px;
+}
+
+.banner-title strong {
+  display: block;
+  font-size: 15px;
+  color: var(--text-main);
+}
+
+.banner-status-tag {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.banner-status-tag.receivable b {
+  color: #10b981;
+}
+
+.banner-status-tag.payable b {
+  color: #ef4444;
+}
+
+.banner-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.banner-clear-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.banner-clear-btn:hover {
+  background: rgba(239, 68, 68, 0.24);
 }
 
 .person-card-name {
