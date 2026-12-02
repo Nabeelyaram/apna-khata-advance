@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="app-icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <link rel="icon" href="app-icon-192.png">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
@@ -560,6 +561,27 @@
               </div>
               <button type="submit" class="btn-primary" style="width: auto; padding: 10px 22px;" id="btnSubmitChangePassword">Password Update Karein</button>
             </form>
+          </div>
+
+          <!-- GOOGLE DRIVE AUTO-BACKUP SECTION -->
+          <div style="border-top: 1px solid var(--border); padding-top: 20px; margin-bottom: 24px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
+              <h4 style="font-size: 15px; font-weight: 800; color: var(--primary); margin: 0;">☁️ Google Drive Auto-Backup (Aap Ka Apna Drive)</h4>
+              <span id="gdriveStatusBadge" style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(148,163,184,0.16); color: var(--text-muted);">Not Connected</span>
+            </div>
+            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+              Apna Google Drive link karein — aap ka khata <strong>sirf aap ke apne Google Drive</strong> mein (<code>Apna_Khata_Advance_Backup.json</code>) automatically save hota rahega.
+            </p>
+            <div id="gdriveLastSyncText" style="font-size: 11px; color: var(--text-muted); margin-bottom: 12px;"></div>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-main); margin-bottom: 14px; cursor: pointer;">
+              <input type="checkbox" id="chkGoogleDriveAutoBackup" checked>
+              <span>Har nayi Khata / Finance entry save hone par automatically Google Drive par backup upload karein</span>
+            </label>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <button type="button" class="btn-primary" style="width: auto; padding: 10px 18px; font-size: 13px;" id="btnConnectGoogleDrive">☁️ Connect Google Drive</button>
+              <button type="button" class="month-nav-btn" style="padding: 10px 18px; font-size: 13px; display: none;" id="btnGoogleDriveBackupNow">🔄 Backup Now</button>
+              <button type="button" class="month-nav-btn" style="padding: 10px 18px; font-size: 13px; color: var(--danger); border-color: rgba(239,68,68,0.4); display: none;" id="btnDisconnectGoogleDrive">✕ Disconnect</button>
+            </div>
           </div>
 
           <!-- OFFLINE MOBILE BACKUP SECTION -->

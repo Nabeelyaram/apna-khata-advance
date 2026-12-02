@@ -1359,6 +1359,7 @@
       $("budgetImpactBox").style.display = "none";
       await loadKhata();
       renderAllViews();
+      triggerAutoGoogleDriveBackup();
     } catch (err) {
       alert("Save fail: " + err.message);
     }
@@ -1371,6 +1372,7 @@
       toast("Entry delete ho gayi");
       await loadKhata();
       renderAllViews();
+      triggerAutoGoogleDriveBackup();
     } catch (err) {
       alert(err.message);
     }
@@ -1528,6 +1530,7 @@
       toast("Record save ho gaya!");
       await loadFinances();
       renderAllViews();
+      triggerAutoGoogleDriveBackup();
     } catch (err) {
       alert("Save fail: " + err.message);
     }
@@ -1540,6 +1543,7 @@
       toast("Entry delete ho gayi");
       await loadFinances();
       renderAllViews();
+      triggerAutoGoogleDriveBackup();
     } catch (err) {
       alert(err.message);
     }
@@ -2115,6 +2119,16 @@
     $("btnDownloadBackupExcel")?.addEventListener("click", downloadBackupExcel);
     $("btnDownloadBackupJson")?.addEventListener("click", downloadBackupJson);
 
+    // Google Drive Auto-Backup Controls
+    $("btnConnectGoogleDrive")?.addEventListener("click", connectGoogleDrive);
+    $("btnGoogleDriveBackupNow")?.addEventListener("click", () => uploadBackupToGoogleDrive({ interactive: true }));
+    $("btnDisconnectGoogleDrive")?.addEventListener("click", disconnectGoogleDrive);
+    $("chkGoogleDriveAutoBackup")?.addEventListener("change", (e) => {
+      const prefs = getGDrivePrefs();
+      saveGDrivePrefs({ ...prefs, autoBackup: Boolean(e.target.checked) });
+      toast(e.target.checked ? "Google Drive Auto-Backup ON ho gaya" : "Google Drive Auto-Backup OFF ho gaya");
+    });
+
     // Dynamic prompt on Khata type change
     $("khataType")?.addEventListener("change", updateKhataBudgetPrompt);
 
@@ -2252,8 +2266,8 @@
     toast("Excel Workbook mobile mein save ho gaya!");
   }
 
-  function downloadBackupJson() {
-    const backupData = {
+  function buildBackupPayload() {
+    return {
       appName: "Apna Khata Advance",
       exportedAt: new Date().toISOString(),
       user: state.user,
@@ -2263,7 +2277,10 @@
       finances: state.finances,
       rollovers: state.rollovers
     };
+  }
 
+  function downloadBackupJson() {
+    const backupData = buildBackupPayload();
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -2273,8 +2290,213 @@
     toast("JSON Data Backup download ho gaya!");
   }
 
+  // ----------------------------------------------------------------------------
+  // GOOGLE DRIVE AUTO-BACKUP (USER'S OWN DRIVE - OAUTH 2.0 GIS)
+  // ----------------------------------------------------------------------------
+  const GDRIVE_BACKUP_FILENAME = "Apna_Khata_Advance_Backup.json";
+  const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+  let gdriveTokenClient = null;
+  let gdriveAccessToken = "";
+  let gdriveTokenExpiresAt = 0;
+  let gdriveSyncInProgress = false;
+
+  function gdrivePrefsKey() {
+    return `apna_khata_gdrive_prefs_${state.user?.id || "guest"}`;
+  }
+
+  function getGDrivePrefs() {
+    try {
+      const raw = localStorage.getItem(gdrivePrefsKey());
+      return raw ? JSON.parse(raw) : { linked: false, autoBackup: true, fileId: "", lastSyncedAt: "" };
+    } catch {
+      return { linked: false, autoBackup: true, fileId: "", lastSyncedAt: "" };
+    }
+  }
+
+  function saveGDrivePrefs(nextPrefs) {
+    try {
+      localStorage.setItem(gdrivePrefsKey(), JSON.stringify(nextPrefs));
+    } catch {}
+    updateGDriveUI();
+  }
+
+  function updateGDriveUI() {
+    const prefs = getGDrivePrefs();
+    const badge = $("gdriveStatusBadge");
+    const lastText = $("gdriveLastSyncText");
+    const chk = $("chkGoogleDriveAutoBackup");
+    const btnConnect = $("btnConnectGoogleDrive");
+    const btnNow = $("btnGoogleDriveBackupNow");
+    const btnDisconnect = $("btnDisconnectGoogleDrive");
+
+    if (chk) chk.checked = prefs.autoBackup !== false;
+
+    if (badge) {
+      if (prefs.linked) {
+        badge.textContent = "✓ Connected";
+        badge.style.background = "rgba(16, 185, 129, 0.18)";
+        badge.style.color = "#10b981";
+      } else {
+        badge.textContent = "Not Connected";
+        badge.style.background = "rgba(148, 163, 184, 0.16)";
+        badge.style.color = "var(--text-muted)";
+      }
+    }
+
+    if (lastText) {
+      lastText.textContent = prefs.lastSyncedAt
+        ? `Aakhri Backup: ${formatDateTime(prefs.lastSyncedAt)}`
+        : (prefs.linked ? "Connected — pehla backup ready hai." : "");
+    }
+
+    if (btnConnect) btnConnect.textContent = prefs.linked ? "☁️ Reconnect Google Drive" : "☁️ Connect Google Drive";
+    if (btnNow) btnNow.style.display = prefs.linked ? "inline-flex" : "none";
+    if (btnDisconnect) btnDisconnect.style.display = prefs.linked ? "inline-flex" : "none";
+  }
+
+  function requestGoogleAccessToken(interactive = true) {
+    return new Promise((resolve, reject) => {
+      if (gdriveAccessToken && Date.now() < gdriveTokenExpiresAt - 30000) {
+        resolve(gdriveAccessToken);
+        return;
+      }
+      const clientId = config.googleDriveClientId;
+      if (!clientId) {
+        reject(new Error("Google Drive Client ID configured nahi hai."));
+        return;
+      }
+      if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+        reject(new Error("Google Sign-In library load ho rahi hai — 2 second baad dobara try karein."));
+        return;
+      }
+      gdriveTokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: GDRIVE_SCOPE,
+        callback: (resp) => {
+          if (resp.error) {
+            reject(new Error(resp.error_description || resp.error));
+            return;
+          }
+          gdriveAccessToken = resp.access_token;
+          gdriveTokenExpiresAt = Date.now() + Number(resp.expires_in || 3500) * 1000;
+          resolve(gdriveAccessToken);
+        }
+      });
+      gdriveTokenClient.requestAccessToken({ prompt: interactive ? "consent" : "" });
+    });
+  }
+
+  async function findExistingGDriveBackupFileId(token) {
+    const q = encodeURIComponent(`name='${GDRIVE_BACKUP_FILENAME}' and trashed=false`);
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&spaces=drive`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) return "";
+    const data = await res.json();
+    return data.files && data.files.length ? data.files[0].id : "";
+  }
+
+  async function uploadBackupToGoogleDrive({ interactive = false } = {}) {
+    if (gdriveSyncInProgress || !state.user) return;
+    gdriveSyncInProgress = true;
+    const btnNow = $("btnGoogleDriveBackupNow");
+    if (btnNow && interactive) btnNow.textContent = "⏳ Uploading...";
+
+    try {
+      const token = await requestGoogleAccessToken(interactive);
+      const prefs = getGDrivePrefs();
+      let fileId = prefs.fileId || "";
+      if (!fileId) {
+        fileId = await findExistingGDriveBackupFileId(token);
+      }
+
+      const payloadStr = JSON.stringify(buildBackupPayload(), null, 2);
+      const metadata = { name: GDRIVE_BACKUP_FILENAME, mimeType: "application/json" };
+      const boundary = "apna_khata_backup_boundary_" + Date.now();
+      const multipartBody =
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        `${JSON.stringify(metadata)}\r\n` +
+        `--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
+        `${payloadStr}\r\n` +
+        `--${boundary}--`;
+
+      const uploadUrl = fileId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=multipart&fields=id`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id`;
+
+      let res = await fetch(uploadUrl, {
+        method: fileId ? "PATCH" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": `multipart/related; boundary=${boundary}`
+        },
+        body: multipartBody
+      });
+
+      // If cached fileId was deleted from Drive, create a fresh file
+      if (fileId && res.status === 404) {
+        res = await fetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": `multipart/related; boundary=${boundary}`
+          },
+          body: multipartBody
+        });
+      }
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Drive upload failed (${res.status}): ${errText.slice(0, 120)}`);
+      }
+
+      const uploaded = await res.json();
+      saveGDrivePrefs({
+        ...prefs,
+        linked: true,
+        fileId: uploaded.id || fileId,
+        lastSyncedAt: new Date().toISOString()
+      });
+
+      toast("☁️ Google Drive par backup save ho gaya!");
+    } catch (err) {
+      if (interactive) {
+        toast("Google Drive backup error: " + (err.message || err));
+      }
+    } finally {
+      gdriveSyncInProgress = false;
+      if (btnNow) btnNow.textContent = "🔄 Backup Now";
+    }
+  }
+
+  async function connectGoogleDrive() {
+    try {
+      await uploadBackupToGoogleDrive({ interactive: true });
+    } catch (err) {
+      toast("Google Drive connect fail: " + (err.message || err));
+    }
+  }
+
+  function disconnectGoogleDrive() {
+    if (!confirm("Kya aap Google Drive Auto-Backup disconnect karna chahte hain?")) return;
+    if (gdriveAccessToken && window.google?.accounts?.oauth2?.revoke) {
+      try { window.google.accounts.oauth2.revoke(gdriveAccessToken, () => {}); } catch {}
+    }
+    gdriveAccessToken = "";
+    gdriveTokenExpiresAt = 0;
+    saveGDrivePrefs({ linked: false, autoBackup: true, fileId: "", lastSyncedAt: "" });
+    toast("Google Drive disconnect ho gaya");
+  }
+
+  function triggerAutoGoogleDriveBackup() {
+    const prefs = getGDrivePrefs();
+    if (!prefs.linked || prefs.autoBackup === false) return;
+    uploadBackupToGoogleDrive({ interactive: false });
+  }
+
   initTheme();
   bindEvents();
   checkExistingSession();
+  updateGDriveUI();
 
 })();
