@@ -2291,17 +2291,96 @@
   }
 
   // ----------------------------------------------------------------------------
-  // GOOGLE DRIVE AUTO-BACKUP (USER'S OWN DRIVE - OAUTH 2.0 GIS)
+  // GOOGLE DRIVE AUTO-BACKUP (USER'S OWN GOOGLE SHEET - OAUTH 2.0 GIS)
   // ----------------------------------------------------------------------------
-  const GDRIVE_BACKUP_FILENAME = "Apna_Khata_Advance_Backup.json";
+  const GDRIVE_BACKUP_FILENAME = "Apna Khata Advance Backup";
+  const GDRIVE_SHEET_MIME = "application/vnd.google-apps.spreadsheet";
   const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
   let gdriveTokenClient = null;
   let gdriveAccessToken = "";
   let gdriveTokenExpiresAt = 0;
   let gdriveSyncInProgress = false;
 
+  function buildReadableBackupCsv() {
+    const csvCell = (val) => {
+      const s = String(val ?? "").replace(/\r?\n/g, " ");
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const row = (cols) => cols.map(csvCell).join(",");
+    const typeMap = {
+      receivable: "Lene hain (Maine diye)",
+      payable: "Dene hain (Is ne diye)",
+      settlement_received: "Wapas mile",
+      settlement_paid: "Wapas diye"
+    };
+
+    const lines = [];
+    lines.push(row(["APNA KHATA ADVANCE - AUTO BACKUP", `User: ${state.user?.name || ""}`, `Updated: ${formatDateTime(new Date().toISOString())}`]));
+    lines.push("");
+
+    // Section 1: Khata Lena-Dena
+    lines.push(row(["=== KHATA LENA-DENA (ZAATI & FAMILY) ==="]));
+    lines.push(row(["Khata Qisam", "Tareekh", "Shakhs Ka Naam", "Raqam (Rs)", "Hisaab Ki Qisam", "Darj Kiya", "Note"]));
+    if (state.khataEntries.length) {
+      state.khataEntries.forEach((k) => {
+        lines.push(row([
+          k.is_private ? "Zaati (Private)" : "Family Shared",
+          formatDateTime(k.entry_date),
+          k.person_name || "",
+          Number(k.amount || 0),
+          typeMap[k.entry_type] || k.entry_type || "",
+          k.user_name || "Member",
+          k.note || ""
+        ]));
+      });
+    } else {
+      lines.push(row(["Koi Khata entry nahi"]));
+    }
+
+    lines.push("");
+
+    // Section 2: Ghar Ka Budget
+    lines.push(row(["=== GHAR KA BUDGET (AAMDAN & KHARCH) ==="]));
+    lines.push(row(["Qisam", "Tareekh", "Category", "Raqam (Rs)", "Darj Kiya", "Note"]));
+    if (state.finances.length) {
+      state.finances.forEach((f) => {
+        lines.push(row([
+          f.finance_type === "income" ? "Aamdan (Income)" : "Kharch (Expense)",
+          formatDateTime(f.entry_date),
+          f.category || "",
+          Number(f.amount || 0),
+          f.user_name || "Member",
+          f.note || ""
+        ]));
+      });
+    } else {
+      lines.push(row(["Koi Budget entry nahi"]));
+    }
+
+    lines.push("");
+
+    // Section 3: Committees
+    lines.push(row(["=== COMMITTEES (KAMETI) ==="]));
+    lines.push(row(["Committee Naam", "Total Pool (Rs)", "Monthly (Rs)", "Total Months", "Start Date"]));
+    if (state.committees.length) {
+      state.committees.forEach((c) => {
+        lines.push(row([
+          c.name || "",
+          Number(c.total_amount || 0),
+          Number(c.monthly_amount || 0),
+          Number(c.total_months || 0),
+          c.start_date || ""
+        ]));
+      });
+    } else {
+      lines.push(row(["Koi Committee nahi"]));
+    }
+
+    return "\uFEFF" + lines.join("\r\n");
+  }
+
   function gdrivePrefsKey() {
-    return `apna_khata_gdrive_prefs_${state.user?.id || "guest"}`;
+    return `apna_khata_gdrive_sheet_prefs_${state.user?.id || "guest"}`;
   }
 
   function getGDrivePrefs() {
@@ -2327,6 +2406,7 @@
     const chk = $("chkGoogleDriveAutoBackup");
     const btnConnect = $("btnConnectGoogleDrive");
     const btnNow = $("btnGoogleDriveBackupNow");
+    const linkOpen = $("linkOpenGDriveSheet");
     const btnDisconnect = $("btnDisconnectGoogleDrive");
 
     if (chk) chk.checked = prefs.autoBackup !== false;
@@ -2351,6 +2431,14 @@
 
     if (btnConnect) btnConnect.textContent = prefs.linked ? "☁️ Reconnect Google Drive" : "☁️ Connect Google Drive";
     if (btnNow) btnNow.style.display = prefs.linked ? "inline-flex" : "none";
+    if (linkOpen) {
+      if (prefs.linked && prefs.fileId) {
+        linkOpen.href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(prefs.fileId)}`;
+        linkOpen.style.display = "inline-flex";
+      } else {
+        linkOpen.style.display = "none";
+      }
+    }
     if (btnDisconnect) btnDisconnect.style.display = prefs.linked ? "inline-flex" : "none";
   }
 
@@ -2387,7 +2475,7 @@
   }
 
   async function findExistingGDriveBackupFileId(token) {
-    const q = encodeURIComponent(`name='${GDRIVE_BACKUP_FILENAME}' and trashed=false`);
+    const q = encodeURIComponent(`name='${GDRIVE_BACKUP_FILENAME}' and mimeType='${GDRIVE_SHEET_MIME}' and trashed=false`);
     const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&spaces=drive`, {
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -2410,14 +2498,14 @@
         fileId = await findExistingGDriveBackupFileId(token);
       }
 
-      const payloadStr = JSON.stringify(buildBackupPayload(), null, 2);
-      const metadata = { name: GDRIVE_BACKUP_FILENAME, mimeType: "application/json" };
-      const boundary = "apna_khata_backup_boundary_" + Date.now();
+      const csvContent = buildReadableBackupCsv();
+      const metadata = { name: GDRIVE_BACKUP_FILENAME, mimeType: GDRIVE_SHEET_MIME };
+      const boundary = "apna_khata_sheet_boundary_" + Date.now();
       const multipartBody =
         `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
         `${JSON.stringify(metadata)}\r\n` +
-        `--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
-        `${payloadStr}\r\n` +
+        `--${boundary}\r\nContent-Type: text/csv; charset=UTF-8\r\n\r\n` +
+        `${csvContent}\r\n` +
         `--${boundary}--`;
 
       const uploadUrl = fileId
@@ -2433,7 +2521,7 @@
         body: multipartBody
       });
 
-      // If cached fileId was deleted from Drive, create a fresh file
+      // If cached fileId was deleted from Drive, create a fresh Google Sheet
       if (fileId && res.status === 404) {
         res = await fetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id`, {
           method: "POST",
@@ -2458,7 +2546,7 @@
         lastSyncedAt: new Date().toISOString()
       });
 
-      toast("☁️ Google Drive par backup save ho gaya!");
+      toast("📊 Google Sheet backup save ho gaya!");
     } catch (err) {
       if (interactive) {
         toast("Google Drive backup error: " + (err.message || err));

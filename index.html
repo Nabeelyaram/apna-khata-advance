@@ -570,16 +570,17 @@
               <span id="gdriveStatusBadge" style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(148,163,184,0.16); color: var(--text-muted);">Not Connected</span>
             </div>
             <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
-              Apna Google Drive link karein — aap ka khata <strong>sirf aap ke apne Google Drive</strong> mein (<code>Apna_Khata_Advance_Backup.json</code>) automatically save hota rahega.
+              Apna Google Drive link karein — aap ka mukammal khata <strong>Google Sheet</strong> (<code>Apna Khata Advance Backup</code>) ki shakal mein <strong>sirf aap ke apne Google Drive</strong> mein save hota rahega, jise aap mobile par asani se parh sakte hain.
             </p>
             <div id="gdriveLastSyncText" style="font-size: 11px; color: var(--text-muted); margin-bottom: 12px;"></div>
             <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-main); margin-bottom: 14px; cursor: pointer;">
               <input type="checkbox" id="chkGoogleDriveAutoBackup" checked>
-              <span>Har nayi Khata / Finance entry save hone par automatically Google Drive par backup upload karein</span>
+              <span>Har nayi Khata / Finance entry save hone par automatically Google Sheet update karein</span>
             </label>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <button type="button" class="btn-primary" style="width: auto; padding: 10px 18px; font-size: 13px;" id="btnConnectGoogleDrive">☁️ Connect Google Drive</button>
               <button type="button" class="month-nav-btn" style="padding: 10px 18px; font-size: 13px; display: none;" id="btnGoogleDriveBackupNow">🔄 Backup Now</button>
+              <a id="linkOpenGDriveSheet" href="#" target="_blank" rel="noopener noreferrer" class="month-nav-btn" style="padding: 10px 18px; font-size: 13px; text-decoration: none; display: none;">📊 Open Google Sheet</a>
               <button type="button" class="month-nav-btn" style="padding: 10px 18px; font-size: 13px; color: var(--danger); border-color: rgba(239,68,68,0.4); display: none;" id="btnDisconnectGoogleDrive">✕ Disconnect</button>
             </div>
           </div>
